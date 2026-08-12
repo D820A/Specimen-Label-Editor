@@ -1,0 +1,1931 @@
+<!DOCTYPE html>
+<html lang="ja">
+    <head>
+        <meta charset="utf-8">
+        <title>標本ラベルエディター</title>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/encoding-japanese/2.0.0/encoding.min.js" integrity="sha512-AhAMtLXTbhq+dyODjwnLcSlytykROxgUhR+gDZmRavVCNj6Gjta5l+8TqGAyLZiNsvJhh3J83ElyhU+5dS2OZw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+        <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.js"></script>
+        <script src="cookie.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/js-cookie@2/src/js.cookie.min.js"></script>
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP&display=swap" rel="stylesheet">
+        <style>
+            * {
+                box-sizing: border-box;
+                font-family: "Noto Sans JP", sans-serif;
+            }
+            :root {
+                touch-action: manipulation; /* 端末で画面がダブルタップで拡大するのを無効化 */
+            }
+            html {
+                font-size: 10px;
+                font-family: Noto Sans JP;
+                overflow: hidden; /* IOSでこれがないと枠外に要素がはみ出す */
+            }
+            body {
+                box-sizing: border-box;
+                background-color: rgb(63, 63, 63);
+                padding: 0;
+                margin: 0;
+                overflow: hidden;
+                position: relative; /* IOSでこれがないと枠外に要素がはみ出す */
+            }
+            .view-port {
+                width: 100vw;
+                height: 100vh;
+                display: flex;
+            }
+            .canvas-area {
+                width: 100%;
+                height: 100%;
+                overflow: scroll;
+            }
+            .canvas-area canvas {
+                position: absolute;
+                top: 0;
+            }
+            .canvas-nested {
+                position: relative;
+                width: fit-content;
+                height: fit-content;
+            }
+            .menu {
+                min-width: 350px;
+                height: 100vh;
+            }
+
+            .input {
+                display: flex;
+                flex-direction: column;
+                box-shadow: rgba(0, 0, 0, 0.4) 0 0 10px;
+                background-color: white;
+                border-radius: 5px;
+                padding: 10px;
+                min-width: 200px;
+            }
+
+            .input > label {
+                display: flex;
+                flex-direction: column;
+            }
+
+            .input > label > input, .input > label > select {
+                width: 100%;
+            }
+
+            .input input, .input select, .input button, .input textarea {
+                border: 1px rgb(120, 120, 120) solid;
+                background-color: white;
+                margin-bottom: 5px;
+            }
+
+            .input button:hover {
+                filter: brightness(0.8);
+            }
+
+            .input button:active {
+                filter: brightness(0.5);
+            }
+
+            /*
+
+            .input {
+                display: flex;
+                flex-direction: column;
+                width: 100%;
+                z-index: 1;
+                padding: 1.2rem;
+                position: relative;
+                font-size: 1.5rem;
+                color: white;
+            }
+            .input::before {
+                content: attr(title);
+                padding-bottom: 0.5rem 0;
+                font-size: 1.8rem;
+            }
+            .input label {
+                display: block;
+                display: flex;
+                margin: 0.2rem 0;
+            }
+            .input input, .input select, .input textarea {
+                -webkit-appearance: none;
+                appearance: none;
+                margin-left: auto;
+                display: block;
+                outline: none;
+                border: none;
+                width: 15rem;
+                resize: vertical;
+                padding: 0.4rem;
+                border-radius: 0;
+                background-color: white;
+            }
+            .input button {
+                border: none;
+                background-color: white;
+                margin: 0.2rem 0;
+            }
+            .input button:hover, #file-input-outer:hover {
+                filter: brightness(0.8);
+            }
+            .input #file-input-span {
+                display: block;
+                width: 20rem;
+            }
+            */
+
+
+            #memo-display {
+                position: absolute;
+                background-color: rgba(0, 0, 0, 0.222);
+                color: rgba(255, 255, 255, 0.893);
+                padding: 0 0.5rem;
+                font-size: 15px;
+            }
+            #file-input-outer input[type=file] {
+                width: 100%;
+                height: 100%;
+                opacity: 0;
+            }
+            #file-input-outer {
+                width: 100%;
+                height: 10rem;
+                background-color: white;
+                margin: 0.2rem 0;
+                position: relative;
+            }
+            #file-input-outer::before {
+                content: "";
+                border: 0.2rem rgb(215, 215, 215) dashed;
+                width: 100%;
+                height: 100%;
+                display: block;
+                box-sizing: border-box;
+                position: absolute;
+            }
+            #file-input-outer::after {
+                content: "ファイルを読み込む";
+                color: black;
+                position: absolute;
+                top:50%;
+                left: 50%;
+                transform: translate(-50%,-50%);
+                white-space: nowrap;
+                font-size: 0.8rem;
+            }
+            .mode-change {
+                display: flex;
+                width: 100%;
+                align-items: center;
+            }
+            .mode-change p {
+                background-color: white;
+                width: fit-content;
+                font-size: 14px;
+                padding: 5px;
+                flex: 1;
+                text-align: center;
+            }
+            .mode-change p:not(.selected):hover {
+                filter: brightness(0.8);
+            }
+            .mode-change .selected {
+                filter: brightness(0.6);
+            }
+
+            /* */
+
+            .menu {
+                display: none;
+            }
+
+            .pulldown-menu {
+
+                position: fixed;
+                top: 20px;
+                left: 50%;
+                transform: translate(-50%, 0);
+                z-index: 5;
+                display: flex;
+
+                box-shadow: rgba(0, 0, 0, 0.4) 0 0 10px;
+                background-color: white;
+                border-radius: 5px;
+                padding: 2px 10px;
+
+                transition: 250ms;
+            }
+
+            .pulldown-menu > .item > p {
+                font-size: 15px;
+                padding: 5px 10px;
+                border-radius: 3px;
+                margin: 0;
+                margin-right: 5px;
+                user-select: none;
+                -webkit-user-select: none; /* Safari */
+                -ms-user-select: none; /* IE11 */
+            }
+
+            .pulldown-menu > .item > div {
+                pointer-events: none;
+                opacity: 0;
+                position: absolute;
+            }
+
+            .pulldown-menu > .item > p.selected {
+                background-color: rgba(0,0,0,.3);
+            }
+            .pulldown-menu > .item > .selected + div, .pulldown-menu > .item > .selected {
+                opacity: 1;
+                pointer-events: unset;
+            }
+            .display-ratio-ctrl {
+                display: flex;
+                align-items: center;
+            }
+            .display-ratio-ctrl > * {
+                margin: 0;
+                margin-right: 5px;
+                width: 30px;
+                height: 30px;
+                display: block;
+                background: none;
+                border: none;
+            }
+
+            .preview-dialog {
+                position: absolute;
+                top: 50%;
+                left: 50%;
+                transform: translate(-50%,-50%);
+            }
+        </style>
+    </head>
+    <body>
+        <div class="view-port">
+            <div class="menu">
+                <div class="mode-change">
+                    <p onclick='location.href = "?mode=data";' mode="det collection">データラベル</p>
+                    <p class="selected" mode="data">データラベル</p>
+                    <p onclick='location.href = "?mode=det";' mode="data collection">同定ラベル</p>
+                    <p class="selected" mode="det">同定ラベル</p>
+                    <p onclick='location.href = "?mode=collection";' mode="det data">コレクション</p>
+                    <p class="selected" mode="collection">コレクション</p>
+                </div>
+            </div>
+            <div class="pulldown-menu">
+                <div class="item">
+                    <p>設定</p>
+                    <div class="input">
+                        <label>ファイル名<input id="setting-input-fileName"  type="string"></label>
+                        <label>ラベル横（mm）<input id="setting-input-labelSize-width"  type="number"></label>
+                        <label>ラベル縦（mm）<input id="setting-input-labelSize-height"  type="number"></label>
+                        <label>ラベル外余白（mm）<input id="setting-input-margin"  type="number"></label>
+                        <label>ラベル内余白（mm）<input id="setting-input-padding"  type="number"></label>
+                        <label>用紙サイズ（mm）<select id="setting-input-paperSize">
+                            <option value="A7">A7 105mm x 74mm</option>
+                            <option value="A6">A6 148mm x 105mm</option>
+                            <option value="A5">A5 210mm x 148mm</option>
+                            <option value="A4" selected>A4 297mm x 210mm</option>
+                            <option value="A3">A3 420mm x 297mm</option>
+                            <option value="B7">B7 128mm x 91mm</option>
+                            <option value="B6">B6 182mm x 128mm</option>
+                            <option value="B5">B5 257mm x 182mm</option>
+                            <option value="B4">B4 364mm x 257mm</option>
+                        </select></label>
+                        <label style="display:none;">用紙サイズ横（mm）<input id="setting-input-paperSize-custom-width" type="number"></label>
+                        <label style="display:none;">用紙サイズ縦（mm）<input id="setting-input-paperSize-custom-height" type="number"></label>
+
+                        <label>用紙余白（mm）<input id="setting-input-paperPadding"  type="number"></label>
+                        <label>フォントサイズ<input id="setting-input-fontSize"  type="number"></label>
+                        <label>行間（mm）<input id="setting-input-lineSpacing"  type="number"></label>
+                        <label>DPI<input id="setting-input-dpi" type="number"></label>
+    
+                        <label>個数制限<input min="0" id="setting-input-limit" type="number"></label>
+                        <label>スプレッドシート用<input id="setting-input-settingData" type=""></label>
+                        <button id="setting-input">確定</button>
+                    </div>
+                </div>
+                <div class="item" mode="det data">
+                    <p>ソートと検索</p>
+                    <div class="input">
+                        <label mode="data">並び替え基準<select id="sortKeyWord" type="file">
+                            <option value="address">採集場所</option>
+                            <option value="pos">経緯度</option>
+                            <option value="date">採集年月日</option>
+                            <option value="name">採集者名</option>
+                            <option value="memo" selected>メモ</option>
+                        </select></label>
+                        <label mode="det">並び替え基準<select id="sortKeyWord" type="file">
+                            <option value="scientificName">学名</option>
+                            <option value="name">名前</option>
+                            <option value="memo">メモ</option>
+                        </select></label>
+                        <button onclick='sort(document.querySelector("#sortKeyWord").value);'>並べ替え</button>
+                        <label>検索ワード<input id="sarchKeyWord" type="text"></label>
+                        <button onclick='sarch(document.querySelector("#sarchKeyWord").value);'>検索</button>
+                        <!-- <button onclick='trim();'>空白を詰める</button> -->
+                    </div>
+                </div>
+                <div class="item">
+                    <p>モード</p>
+                    <div class="input">
+                        <button onclick="location.href='?mode=data';" mode="det collection">データラベル</button>
+                        <button onclick="location.href='?mode=det';" mode="collection data">同定ラベル</button>
+                        <button onclick="location.href='?mode=collection';" mode="det data">コレクションラベル</button>
+                    </div>
+                </div>
+                <div class="item">
+                    <p>ファイル</p>
+                    <div class="input">
+                        <label>Google スプレッドシートと同期<input id="file-googlespreadsheet-url" placeholder="共有用のリンクを入力"><button id="file-synchronous-btn">同期する</button></label>
+                        <label>読み込み<div id="file-input-outer"><input id="file-input" type="file"></div></label>
+                        <label>書き出し
+                            <button id="downloadImageButton" onclick="DataManager.DLPDF();">PDF形式で書き出し</button>
+                            <button onclick="DataManager.DLTXT();">編集ファイルを保存</button>
+                            <button onclick="DataManager.DLCSV();">CSVファイルを保存</button>
+                        </label>
+                    </div>
+                </div>
+                <div class="item" mode="collection">
+                    <p>コレクション設定</p>
+                    <div class="input">
+                        <label>コレクター名<input value=""id="collector-name" oninput="collectorName = this.value;draw();"></label>
+                        <label>コレクション名<input value=""id="collection-name" oninput="collectionName = this.value;draw();"></label>
+                        <label>連番開始番号<input min="0" value="0" type="number" id="collection-start-number" oninput="collectionStartNumber = this.value;draw();"></label>
+                    </div>
+                </div>
+                <div class="item">
+                    <p>表示</p>
+                    <div class="input">
+                        <div>拡大率
+                            <div class="display-ratio-ctrl">
+                                <button onclick="setDisplayRatio(0.1);">＋</button>
+                                <button id="display-ratio">1</button>
+                                <button onclick="setDisplayRatio(-0.1);">−</button>
+                            </div>
+                        </div>
+                        <button id="full-screen-btn">全画面表示</button>
+                    </div>
+                </div>
+            </div>
+            <div class="canvas-area">
+                <div class="canvas-nested">
+                    <canvas id="canvas"></canvas>
+                    <canvas style="opacity: 0.5;" id="sub-canvas"></canvas>
+                </div>
+            </div>
+        </div>
+        <canvas id="qr-canvas" style="display: none;"></canvas>
+        <p id="memo-display"></p>
+    </body>
+    <script>
+        /* フルスクリーン関係 */
+
+        function requestFullscreen(elem) {
+            // 全画面表示をリクエストするメソッドを取得
+            const method = elem.requestFullscreen || elem.webkitRequestFullscreen || elem.mozRequestFullScreen || elem.msRequestFullscreen;
+            if (method) {
+                method.call(elem); // 全画面表示をリクエスト
+            }
+        }
+
+        function defaultFileName() {
+            let fileName = "";
+            const currentDate = new Date();
+            const formattedDate = currentDate.toLocaleString();
+
+            const dateString = `名称未設定 ${formattedDate}`;
+
+            fileName = dateString.replace(/\//g, "-").replace(/:/g, "-");
+
+            return fileName;
+        }
+
+        document.getElementById("full-screen-btn").onclick = (e) => {requestFullscreen(document.body)};
+
+        const paperSizes = {
+            "A7": [105,74],
+            "A6": [148,105],
+            "A5": [210,148],
+            "A4": [297,210],
+            "A3": [420,297],
+            "A2": [594,420],
+            "A1": [841,594],
+            "A0": [1189,841],
+            "B7": [128,91],
+            "B6": [182,128],
+            "B5": [257,182],
+            "B4": [364,257],
+            "B3": [515,364],
+            "B2": [728,515],
+            "B1": [1030,728],
+            "B0": [1456,1030]
+        }
+
+        class Det {
+            constructor(scientificName = "", name = "", decoration = {color:"",type:"",lineWidth:""}, memo = "", index = "") {
+                this.scientificName = scientificName;
+                this.name = name;
+                this.memo = memo;
+                this.decoration = decoration;
+                this.mark = false;
+                this.dataType = "det";
+            }
+            index(str) {
+                if (
+                    this.scientificName.includes(str) ||
+                    this.name.includes(str) ||
+                    this.memo.includes(str)
+                ) {
+                    this.mark = true;
+                } else {
+                    this.mark = false;
+                }
+            }
+        }
+
+        class Collection {
+            constructor(decoration = {color:"",type:"",lineWidth:""}, memo = "", index = "") {
+                this.decoration = decoration;
+                this.memo = memo;
+                this.mark = false;
+                this.dataType = "collection";
+            }
+            index(str) {
+                if (
+                    this.memo.includes(str)
+                ) {
+                    this.mark = true;
+                } else {
+                    this.mark = false;
+                }
+            }
+        }
+
+        class Data {
+            constructor(address = "", pos = "", date = "", name = "", memo = "", index = "") {
+                this.address = address;
+                this.pos = pos;
+                this.date = date;
+                this.name = name;
+                this.memo = memo;
+                this.mark = false;
+                this.dataType = "data";
+            }
+            index(str) {
+                if (
+                    this.address.includes(str) ||
+                    this.pos.includes(str) ||
+                    this.date.includes(str) ||
+                    this.name.includes(str) ||
+                    this.memo.includes(str)
+                ) {
+                    this.mark = true;
+                } else {
+                    this.mark = false;
+                }
+            }
+        }
+
+        const canvas = document.getElementById("canvas");
+        const subCanvas = document.getElementById("sub-canvas");
+        const qrCanvas = document.getElementById("qr-canvas");
+        const ctx = canvas.getContext("2d");
+        const subCtx = subCanvas.getContext("2d");
+        const qrCtx = qrCanvas.getContext("2d");
+        const canvasNested = document.querySelector(".canvas-area");
+        const memoDisplay = document.getElementById("memo-display");
+        const isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (navigator.msMaxTouchPoints > 0);
+
+        let displayRatio = 1;
+        function setDisplayRatio(value = 0, mode = "addition") {
+            if (value === null) return false;
+            if (mode === "addition") {
+                displayRatio += value;
+            } else {
+                displayRatio = value;
+            }
+            document.querySelector(".canvas-nested").style.transform = "scale(" + displayRatio + ")";
+            document.getElementById("display-ratio").innerHTML = Math.round(displayRatio * 10)/10;
+            setCookie("display-ratio", displayRatio, 1);
+        }
+        if (getCookie("display-ratio") !== null) setDisplayRatio(Number(getCookie("display-ratio")), false);
+
+        const getMode = new URL(window.location.href).searchParams.get("mode");
+        let mode = "";
+        if (getMode === "det") {
+            mode = "det";
+        } 
+        if (getMode === "data") {
+            mode = "data"
+        }
+        if (getMode === "collection") {
+            mode = "collection"
+        }
+
+        if (mode === "") {
+            location.href = "?mode=data";
+        }
+
+        Array.from(document.querySelectorAll("[mode]")).forEach(ele => {
+            ele.style.display = "none";
+            ele.getAttribute("mode").split(" ").forEach((str) => {
+                if (str === mode) ele.style.display = "";
+            });
+        });
+
+        let dataArray = new Array();
+        let clipboard = "";
+        let canvasSize = "";
+
+        let setting = {
+            dpi:350,
+            labelSize:[15,10],
+            padding:0.4,
+            lineSpacing:0.28,
+            paperSize:paperSizes.A4,
+            paperPadding:15,
+            canvasSizing:20,
+            margin:0,
+            limit:0,
+            fontSize: 17,
+            fileName: defaultFileName()
+        }
+
+        if (mode === "collection") {
+            setting.labelSize = [15, 5.3];
+        }
+
+        setInputValue();
+
+        let collectionStartNumber = 0;
+        let collectionName = "";
+        let collectorName = "";
+
+        let XLength = 0;
+        let YLength = 0;
+
+        /* 記入例 */
+
+        if (mode === "det") {
+            dataArray[0] = new Det(
+                "Graptopsaltria nigrofuscata (Motschulsky, 1866)",
+                "Yamada Taro det., 2020",
+                {lineWidth: "5", type: "line", color:"#FF0000"},
+                "メモ"
+            );
+        } 
+        if (mode === "data") {
+            dataArray[0] = new Data(
+                "[JAPAN: Tokyo-to] 1, Chiyoda, Chiyoda-ku",
+                "35.684697, 139.752842",
+                "1 6 2020",
+                "Yamada Taro leg.",
+                "メモ"
+            );
+        }
+        if (mode === "collection") {
+            dataArray[0] = new Collection(
+                {lineWidth: "10", type: "line", color:"#FF0000"},
+                "メモ"
+            );
+        }
+
+        function formatToFiveDigits(number) {
+            // 数値を文字列に変換
+            let strNumber = String(number);
+
+            // 不足している桁数を計算
+            let paddingZeros = 5 - strNumber.length;
+
+            // 不足している桁数が正の場合、先頭に0を追加
+            if (paddingZeros > 0) {
+                strNumber = '0'.repeat(paddingZeros) + strNumber;
+            }
+
+            return strNumber;
+        }
+
+        function copyToClipboard(text) {
+            navigator.clipboard.writeText(text)
+                .then(function() {
+                    console.log("Text copied to clipboard.");
+                })
+                .catch(function(err) {
+                    console.error("Failed to copy text: ", err);
+                });
+        }
+
+        function replaceData(target,str) {
+            if (target !== "" && str !== "") {
+                let preg = new RegExp(target,"g")
+                Object.keys(dataArray).forEach(ele=>{
+                    Object.keys(dataArray[ele]).forEach(ele2 => {
+                        dataArray[ele][ele2] = dataArray[ele][ele2].replace(preg,str);
+                    });
+                });
+            }
+            draw();
+        }
+
+        function compress(obj) {
+            let str = "";
+            Object.entries(obj).forEach(ele=>{
+                str += ele[0] + "/" + ele[1].address + "/" + ele[1].pos + "/" + ele[1].date + "/" + ele[1].name + "/" + ele[1].memo + "|";
+            });
+            return str;
+        }
+        function decompress(str) {
+            let obj = new Object;
+            str.split("|").forEach(ele=>{
+                obj[ele.split("/")[0]] = {
+                    "address": ele.split("/")[1],
+                    "pos": ele.split("/")[2],
+                    "date": ele.split("/")[3],
+                    "name": ele.split("/")[4],
+                    "memo": ele.split("/")[5]
+                };
+            });
+            return obj;
+        }
+
+        /* 描画関数 */
+
+        let fontSize = setting.fontSize;
+        let fontFamily = "serif";
+        let fontWeight = "500";
+        let italic = ""
+        let smallCaps = "";
+
+        function setFontSetting(context, fontSize) {
+            context.font = italic + " " + smallCaps +  " " + fontWeight + " " + fontSize + "px " + fontFamily;
+        }
+
+        /*
+        function wrapText(context, text, x, y, maxWidth, maxHeight, fontSize, lineSpacing) {
+            let tempFontSize = fontSize;
+            let words = text.split(" ");
+            let lines = [];
+            let currentLine = "";
+
+            setFontSetting(context, tempFontSize); // フォントサイズを指定
+
+            for (let i = 0; i < words.length; i++) {
+                let testLine = currentLine + words[i] + " ";
+                let metrics = context.measureText(testLine);
+                let testWidth = metrics.width;
+                if (testWidth > maxWidth) {
+                    // 行に収まらない場合
+                    if (currentLine !== "") {
+                        lines.push(currentLine.trim()); // 現在の行を追加
+                    }
+
+                    let currentWidth = context.measureText(Array.from(lines).pop()).width;
+
+                    while (currentWidth > maxWidth * 2 && tempFontSize > 2) {
+                        tempFontSize -= 0.1;
+                        setFontSetting(context, tempFontSize);
+                        currentWidth = context.measureText(Array.from(lines).pop()).width;
+                    }
+
+                    currentLine = words[i] + " ";
+
+                    metrics = context.measureText(currentLine);
+                    testWidth = metrics.width;
+                } else {
+                    currentLine = testLine;
+                }
+
+                if (i === words.length - 1) {
+                    // 最後の単語の場合、現在の行を追加
+                    lines.push(currentLine.trim());
+                }
+            }
+
+            let lineHeight = tempFontSize + lineSpacing; // 行の高さ（文字サイズ + 行間隔）
+
+            for (let j = 0; j < lines.length; j++) {
+                if (y + (lineHeight * (j + 1)) < y + maxHeight) {
+                    if (/\|.*\|/.test(lines[j]) && mode === "det") {
+                        const part1Index = lines[j].indexOf('|');
+                        const part1 = lines[j].substring(0, part1Index);
+
+                        const part2 = lines[j].match(/\|([^|]+)\|/)[1];
+
+                        const part3Index = lines[j].replace("|","").indexOf('|');
+                        const part3 = lines[j].substring(part3Index + 2);
+
+                        context.fillText(part1, x, y + (lineHeight * j));
+                        italic = "";
+                        smallCaps = "small-caps";
+                        setFontSetting(context, tempFontSize);
+                        context.fillText(part2, x + context.measureText(part1)["width"] + part1.length * 0.5, y + (lineHeight * j));
+                        smallCaps = "";
+                        context.fillText(part3, x + context.measureText(part1)["width"] + part1.length * 0.5 + context.measureText(part2)["width"], y + (lineHeight * j));
+                    } else {
+                        context.fillText(lines[j].replaceAll("@space@"," "), x, y + (lineHeight * j));
+                    }
+                } else {
+                    //break; // maxHeightを超えたら描画を終了
+                }
+            }
+        }
+        */
+
+        function drawSpecidic(context, text, x, y, fontSize) {
+            const part1Index = text.indexOf('|');
+            const part1 = text.substring(0, part1Index);
+
+            const part2 = text.match(/\|([^|]+)\|/)[1];
+
+            const part3Index = text.replace("|","").indexOf('|');
+            const part3 = text.substring(part3Index + 2);
+
+            context.fillText(part1, x, y);
+            italic = "";
+            smallCaps = "small-caps";
+            setFontSetting(context, fontSize);
+            context.fillText(part2.replace(/;;/,", "), x + context.measureText(part1)["width"] + part1.length * 0.5, y);
+            smallCaps = "";
+            context.fillText(part3, x + context.measureText(part1)["width"] + part1.length * 0.5 + context.measureText(part2)["width"], y);
+        }
+
+        function wrapText(context, text, x, y, maxWidth, maxLines, fontSize, lineSpacing) {
+            y = y + (dpiRatio(setting.fontSize) + mmToPx(setting.lineSpacing))/2;
+            let tempFontSize = fontSize;
+
+            setFontSetting(context, tempFontSize); // フォントサイズを指定
+
+            let currentLines = 100;
+
+            let textData = [];
+
+            let repeatCount = 0; // 実行回数に制限をつけ、フリーズを防止
+
+            while (currentLines > maxLines && repeatCount < 50) {
+                let words = text.split(' ');
+                let line = '';
+                let offsetY = 0;
+                let totalLines = 0;
+                let totalWidth = 0;
+                textData = [];
+
+                for (let i = 0; i < words.length; i++) {
+                    let testLine = line + words[i] + ' ';
+                    let metrics = context.measureText(testLine);
+                    let testWidth = metrics.width;
+
+                    if (testWidth > maxWidth && i > 0) {
+                        totalLines++;
+
+                        if (totalLines >= maxLines) {
+                            // 最大行数を超えたら終了
+                            break;
+                        }
+
+                        textData.push([line, offsetY]);
+                        
+                        line = words[i] + ' ';
+                        offsetY += fontSize + lineSpacing;
+                    } else {
+                        line = testLine;
+                    }
+                }
+
+                totalLines++;
+
+                textData.push([line, offsetY]);
+
+                tempFontSize -= 0.1;
+                setFontSetting(context, tempFontSize);
+                currentLines = totalLines;
+
+                repeatCount++;
+            }
+
+            for (let i = 0; i < textData.length; i++) {
+                if (/\|.*\|/.test(textData[i][0]) && mode === "det") {
+                    drawSpecidic(context, textData[i][0], x, y + textData[i][1], tempFontSize);
+                } else {
+                    context.fillText(textData[i][0], x, y + textData[i][1]);
+                }
+            }
+        }
+
+        function drawText(context, text, x, y, maxWidth, fontSize) {
+            y = y + (dpiRatio(setting.fontSize) + mmToPx(setting.lineSpacing))/2;
+            let currentWidth = context.measureText(text).width;
+            let tempFontSize = fontSize;
+
+            while (currentWidth > maxWidth && tempFontSize > 2) {
+                tempFontSize -= 0.1;
+                setFontSetting(context, tempFontSize);
+                currentWidth = context.measureText(text).width;
+            }
+
+            setFontSetting(context, tempFontSize);
+            context.fillText(text, x, y);
+        }
+        function convertToRoman(num) {
+            if (typeof num !== "number" || num < 1 || num > 3999) {
+                throw new Error("Invalid input. Please provide a number between 1 and 3999.");
+            }
+
+            const romanSymbols = [
+                { value: 1000, symbol: "M" },
+                { value: 900, symbol: "CM" },
+                { value: 500, symbol: "D" },
+                { value: 400, symbol: "CD" },
+                { value: 100, symbol: "C" },
+                { value: 90, symbol: "XC" },
+                { value: 50, symbol: "L" },
+                { value: 40, symbol: "XL" },
+                { value: 10, symbol: "X" },
+                { value: 9, symbol: "IX" },
+                { value: 5, symbol: "V" },
+                { value: 4, symbol: "IV" },
+                { value: 1, symbol: "I" }
+            ];
+
+            let result = "";
+            let remaining = num;
+
+            for (let i = 0; i < romanSymbols.length; i++) {
+                const { value, symbol } = romanSymbols[i];
+                while (remaining >= value) {
+                result += symbol;
+                remaining -= value;
+                }
+            }
+
+            return result;
+        }
+
+        function getCanvasCoordinates(canvas, tx, ty) {
+            const rect = canvas.getBoundingClientRect(); // Canvasの位置とサイズを取得
+            const scaleX = canvas.width / rect.width; // X座標のスケール係数
+            const scaleY = canvas.height / rect.height; // Y座標のスケール係数
+
+            // マウスイベントから座標を取得
+            const x = (tx - rect.left) * scaleX;
+            const y = (ty - rect.top) * scaleY;
+
+            // 座標をオブジェクトとして返す
+            return { x, y };
+        }
+
+        /* 計算 */
+
+        function dpiRatio(num) {
+            return num * setting.dpi/350;
+        }
+
+        function mmToPx(mm, dpi = setting.dpi) { //mmをpxに変換
+            var inches = mm / 25.4; // mmをインチに変換
+            var pixels = inches * dpi; // インチをピクセルに変換
+            return Math.ceil(pixels * 10)/10;
+        }
+
+        function getQRCode(str,size) {
+            let qrcode = document.createElement("canvas");
+            if (str !== "" && str !== undefined) {
+                new QRious({
+                    element: qrcode,
+                    size: size*0.7,
+                    value: str
+                });
+            }
+            return qrcode;
+        }
+
+        function strEscape(str) {
+            if (str.includes(",")) {
+                return '\"' + str + '\"';
+            } else return str;
+        }
+
+        function getPaperSizeFromPixel([width, height]) {
+            let result = "Custom";
+            Object.keys(paperSizes).forEach(e => {
+                if (paperSizes[e][0] === width && paperSizes[e][1] === height) result = e;
+            });
+            return result;
+        }
+
+        function dataExist(obj, key) {
+            return obj.hasOwnProperty(key) ? obj[key] : "";
+        }
+
+        function preview() {
+            const previewDialog = document.createElement("div");
+            previewDialog.className = "preview-dialog";
+            sarch("");
+            draw();
+            drawQR();
+
+            const mainPage = canvas.cloneNode(false);
+            const qrPage = qrCanvas.cloneNode(false);
+
+            previewDialog.appendChild(mainPage);
+            previewDialog.appendChild(qrPage);
+
+            document.body.appendChild(previewDialog);
+        }
+
+        function getEscapedSettingData() {
+            strEscape('setting*' + JSON.stringify(DataManager.export(false)).replaceAll('"','""') + '*');
+        }
+
+        function getInputData() {
+            let obj = {
+                "mode": mode,
+                "setting": setting
+            }
+            if (mode === "collection") {
+                obj["collectionName"] = collectionName;
+                obj["collectionStartNumber"] = collectionStartNumber;
+                obj["collectorName"] = collectorName;
+            }
+            return obj;
+        }
+        function setInputValue() {
+            // 設定データをインプットに反映
+            document.querySelector("#setting-input-padding").value = setting.padding;
+            document.querySelector("#setting-input-margin").value = setting.margin;
+            document.querySelector("#setting-input-limit").value = setting.limit;
+            document.querySelector("#setting-input-paperPadding").value = setting.paperPadding;
+            document.querySelector("#setting-input-fontSize").value = setting.fontSize;
+            document.querySelector("#setting-input-lineSpacing").value = setting.lineSpacing;
+            document.querySelector("#setting-input-fileName").value = setting.fileName;
+
+            const paperSize = getPaperSizeFromPixel([setting.paperSize[0], setting.paperSize[1]]);
+            
+            Array.from(document.querySelector("#setting-input-paperSize").children).forEach(e => {
+                e.removeAttribute("selected");
+                if (e.value === paperSize) {
+                    e.setAttribute("selected","");
+                }
+            });
+
+            if (paperSize === "Custom") {
+                document.querySelector("#setting-input-paperSize-custom-width").parentNode.style.display = "";
+                document.querySelector("#setting-input-paperSize-custom-width").value = setting.paperSize[0];
+
+                document.querySelector("#setting-input-paperSize-custom-height").parentNode.style.display = "";
+                document.querySelector("#setting-input-paperSize-custom-height").value = setting.paperSize[1];
+            }
+
+            document.querySelector("#setting-input-dpi").value = setting.dpi;
+
+            document.querySelector("#setting-input-labelSize-width").value = setting.labelSize[0];
+            document.querySelector("#setting-input-labelSize-height").value = setting.labelSize[1];
+
+            document.querySelector("#setting-input-fileName").value = dataExist(setting, "fileName");
+
+            document.querySelector("#setting-input-settingData").value = 'setting*' + JSON.stringify(getInputData()) + '*';
+        }
+
+        const DataManager = {
+            import: (obj) => {
+                if (obj.hasOwnProperty("mode") === false || obj.mode === mode) {
+                    if (obj.hasOwnProperty("setting")) {
+                        // 設定データを読み込み
+                        setting = obj.setting;
+                        setInputValue();
+                    }
+                    if (obj.hasOwnProperty("collectionName")) {
+                        document.querySelector("#collection-name").value = obj.collectionName;
+                        collectionName = obj.collectionName;
+                    }
+                    if (obj.hasOwnProperty("collectorName")) {
+                        document.querySelector("#collector-name").value = obj.collectorName;
+                        collectorName = obj.collectorName;
+                    }
+                    if (obj.hasOwnProperty("collectionStartNumber")) {
+                        document.querySelector("#collection-start-number").value = obj.collectionStartNumber;
+                        collectionStartNumber = obj.collectionStartNumber;
+                    }
+                    // ラベルデータを読み込み
+                    if (obj.hasOwnProperty("dataArray")) {
+                        dataArray = new Array;
+                        obj.dataArray.forEach(ele=>{
+                            dataArray.push(ele);
+                        });
+                    }
+                    draw();
+                } else {
+                    alert("データのモードとページのモードが一致していません。")
+                }
+            },
+            export: (includingDataArray) => {
+                let obj = getInputData();
+                if (includingDataArray) {
+                    obj.dataArray = dataArray;
+                    return obj;
+                } else {
+                    return obj;
+                }
+            },
+            DLPDF: () => {
+                let fileName = prompt("名前を決めてください。", setting.fileName);
+                document.getElementById("downloadImageButton").innerHTML = "待機中...";
+                sarch("");
+                draw();
+                // QRコードを描画
+                drawQR();
+                setTimeout(() => {
+                    if (fileName !== null) {
+                        if (fileName === "") {
+                            fileName = defaultFileName();
+                        }
+                        // jsPDFインスタンスを作成します
+                        var doc = new jspdf.jsPDF({
+                            orientation: "l",
+                            format: [setting.paperSize[0],setting.paperSize[1]],
+                            compress: true,
+                        });
+
+                        // 1ページ目にcanvas1を追加します
+                        var imgData1 = canvas.toDataURL("image/png");
+                        doc.addImage(imgData1, "PNG", 0, 0, setting.paperSize[0], setting.paperSize[1]); // (x, y, width, height)で位置とサイズを指定します
+
+                        // 2ページ目にcanvas2を追加します
+                        if (mode === "data") {
+                            var imgData2 = qrCanvas.toDataURL("image/png");
+                            doc.addPage();
+                            doc.addImage(imgData2, "PNG", 0, 0, setting.paperSize[0], setting.paperSize[1]);
+                        }
+
+                        // PDFを保存またはダウンロードします
+                        doc.save(fileName + ".pdf");
+                        document.getElementById("downloadImageButton").innerHTML = "PDF形式で書き出し";
+                    }
+                }, 1);
+            },
+            DLTXT: () => {
+                let fileName = prompt("名前を決めてください。", setting.fileName);
+                if (fileName !== null) {
+                    const blob = new Blob([JSON.stringify(DataManager.export(true))], { type: 'text/plain' });
+
+                    const downloadLink = document.createElement('a');
+                    downloadLink.href = URL.createObjectURL(blob);
+                    if (fileName === "") {
+                        fileName = defaultFileName() + ".labeldata";
+                    }
+                    downloadLink.download = fileName;
+
+                    downloadLink.click();
+                }
+            },
+            DLCSV: () => {
+                let fileName = prompt("名前を決めてください。", setting.fileName);
+                if (fileName !== null) {
+                    let strings = "";
+                    if (mode === "det") {
+                        const settingData = strEscape('setting*' + JSON.stringify(DataManager.export(false)).replaceAll('"','""') + '*');
+                        strings = '//Scientific Name,Name + Year,Color, Type, LineWidth, Memo, ' + settingData;
+
+                        dataArray.forEach(ele => {
+                            strings += '\r\n' + strEscape(ele.scientificName) + ',' + strEscape(ele.name) + ',' + strEscape(ele.decoration.color) + ',' + strEscape(ele.decoration.type) + ',' + strEscape(ele.decoration.lineWidth) + ',' + strEscape(ele.memo) + ',';
+                        });
+                    }
+                    if (mode === "data") {
+                        strings = '//Address,Coordinate,Year Month Day,Name,Memo, ' + strEscape('setting*' + JSON.stringify(DataManager.export(false)).replaceAll('"','""') + '*');
+
+                        dataArray.forEach(ele => {
+                            strings += '\r\n' + strEscape(ele.address) + ',' + strEscape(ele.pos) + ',' + strEscape(ele.date) + ',' + strEscape(ele.name) + ',' + strEscape(ele.memo) + ',';
+                        });
+                    }
+                    if (mode === "collection") {
+                        strings = '//Color, Type, LineWidth, Memo, ' + strEscape('setting*' + JSON.stringify(DataManager.export(false)).replaceAll('"','""') + '*');
+
+                        dataArray.forEach(ele => {
+                            strings += '\r\n' + strEscape(ele.decoration.color) + ',' + strEscape(ele.decoration.type) + ',' + strEscape(ele.decoration.lineWidth) + ',' + strEscape(ele.memo) + ',';
+                        });
+                    }
+
+                    const blob = new Blob([strings], { type: 'text/csv' });
+
+                    const downloadLink = document.createElement('a');
+                    downloadLink.href = URL.createObjectURL(blob);
+                    if (fileName === "") {
+                        fileName = defaultFileName() + ".csv";
+                    }
+                    downloadLink.download = fileName;
+
+                    downloadLink.click();
+                }
+            }
+        }
+
+        function csvToJson(csv) {
+            let matchResult = csv.match(/setting\*(.*?)\*/);
+
+            let result = {};
+
+            if (matchResult !== null) {
+                result = JSON.parse(csv.match(/setting\*(.*?)\*/)[1].replaceAll('""','"'));
+            }
+
+            result["dataArray"] = new Array();
+            let tempArray = [];
+
+            const regex = /"([^"]*)"/g;
+
+            const modifiedCsv = csv.replace(regex, (match, group) => {
+                return match.replace(/,/g, '***');
+            }).replaceAll("\"","");
+            tempArray = modifiedCsv.split("\r\n");
+            
+            for (let i = 0; i < tempArray.length; i++) {
+                if (tempArray[i]) {
+                    if (/\&\&/.test(tempArray[i])) {
+                        const lastEle = result["dataArray"].slice(-1)[0];
+                        result["dataArray"].push(JSON.parse(JSON.stringify(lastEle)));
+                    } else if (/^\/\//.test(tempArray[i])) {
+
+                    } else {
+                        tempArray[i] = tempArray[i].split(",");
+
+                        for (let j = 0; j < tempArray[i].length; j++) {
+                            tempArray[i][j] = tempArray[i][j].replaceAll("***",",");
+                        }
+
+                        let singleData;
+
+                        if (tempArray[i][0] && tempArray[i][0] !== "") {
+                            if (mode === "det") {
+                                singleData = new Det();
+                                singleData["scientificName"] = tempArray[i][0];
+                                singleData["name"] = tempArray[i][1];
+                                singleData["decoration"] = new Object();
+                                singleData["decoration"]["color"] = tempArray[i][2];
+                                singleData["decoration"]["type"] = tempArray[i][3];
+                                singleData["decoration"]["lineWidth"] = tempArray[i][4];
+                                singleData["memo"] = tempArray[i][5];
+                                singleData["mark"] = false;
+                            } 
+                            if (mode === "collection") {
+                                singleData = new Collection();
+                                singleData["decoration"] = new Object();
+                                singleData["decoration"]["color"] = tempArray[i][0];
+                                singleData["decoration"]["type"] = tempArray[i][1];
+                                singleData["decoration"]["lineWidth"] = tempArray[i][2];
+                                singleData["memo"] = tempArray[i][3];
+                                singleData["mark"] = false;
+                            } 
+                            if (mode === "data") {
+                                singleData = new Data();
+                                singleData["address"] = tempArray[i][0];
+                                singleData["pos"] = tempArray[i][1];
+                                singleData["date"] = tempArray[i][2];
+                                singleData["name"] = tempArray[i][3];
+                                singleData["memo"] = tempArray[i][4];
+                                singleData["mark"] = false; 
+                            }
+                        }
+
+                        result["dataArray"].push(singleData);
+                    }
+                }
+            };
+            return result;
+        }
+
+        function getUnicode(text) {
+            let unicode = "";
+            text.split("").forEach(ele=>{
+                unicode += `\\u${ele.codePointAt(0).toString(16)}`
+            });
+
+            return unicode;
+        }
+
+        const drawCanvasRatio = 0.5;
+
+        function ajdustPosData(pos) {
+            let result = "";
+            if (pos && pos.match(/\d+\.\d+,\s\d+\.\d+/) !== null) {
+                let splitedPos = pos.replace(/\s+/,"").split(",");
+                if (splitedPos[0].match(/\d\d\d\.\d+/) !== null) {
+                    result += splitedPos[0].slice(0,10);
+                } else {
+                    result += splitedPos[0].slice(0,9);
+                }
+                result += ", ";
+                if (splitedPos[1].match(/\d\d\d\.\d+/) !== null) {
+                    result += splitedPos[1].slice(0,10);
+                } else {
+                    result += splitedPos[1].slice(0,9);
+                }
+            } else {
+                return null;
+            }
+            return result;
+        }
+
+        function draw() {
+            const tempFontSize = dpiRatio(setting.fontSize);
+            const tempLineSpacing = mmToPx(setting.lineSpacing);
+            const tempPaperSize = [setting.paperSize[0] - setting.paperPadding*2, setting.paperSize[1] - setting.paperPadding*2];
+            const lineHeight = tempFontSize + tempLineSpacing;
+            let consecutive = 0;
+            canvasSize = [mmToPx(setting.paperSize[0]),mmToPx(setting.paperSize[1])];
+
+            canvas.width = canvasSize[0];
+            canvas.height = canvasSize[1];
+            subCanvas.width = canvasSize[0]/2;
+            subCanvas.height = canvasSize[1]/2;
+            subCanvas.style.width = subCanvas.width / drawCanvasRatio + "px";
+            subCanvas.style.height = subCanvas.height / drawCanvasRatio + "px";
+
+            ctx.fillStyle = "#ffffff";
+            ctx.font = "";
+
+
+            ctx.strokeStyle = "#000";
+            ctx.lineWidth = mmToPx(0.1);
+            ctx.fillRect(0,0,canvasSize[0],canvasSize[1]);
+
+            ctx.textBaseline = "top";
+            ctx.fillStyle = "black";
+
+            drawText(ctx, setting.fileName || "", 10, 10, 1000, dpiRatio(20));
+
+            ctx.textBaseline = "middle";
+
+            for (let indexY = 0; indexY < Math.floor(tempPaperSize[1]/(setting.labelSize[1] + setting.margin)); indexY++) {
+                YLength = indexY;
+                for (let indexX = 0; indexX < Math.floor(tempPaperSize[0]/(setting.labelSize[0] + setting.margin)); indexX++) {
+                    XLength = indexX;
+                    if (/* dataArray.hasOwnProperty(consecutive) && dataArray[consecutive] !== "" */ setting.limit === 0 || setting.limit > consecutive) {
+                        let x = mmToPx(indexX * setting.labelSize[0] + setting.paperPadding + setting.margin * indexX);
+                        let y = mmToPx(indexY * setting.labelSize[1] + setting.paperPadding + setting.margin * indexY);
+
+                        let innerX = x + mmToPx(setting.padding);
+                        let innerY = y + mmToPx(setting.padding);
+
+                        let width = mmToPx(setting.labelSize[0]);
+                        let height = mmToPx(setting.labelSize[1]);
+
+                        let innerWidth = width - mmToPx(setting.padding * 2);
+                        let innerHeight = height - mmToPx(setting.padding * 2);
+                        
+                        // データがない場合に初期データを挿入
+                        if (dataArray[consecutive]) {} else {
+                            if (mode === "det") {
+                                dataArray[consecutive] = new Det();
+                            } 
+                            if (mode === "data") {
+                                dataArray[consecutive] = new Data();
+                            }
+                            if (mode === "collection") {
+                                dataArray[consecutive] = new Collection();
+                            }
+                        }
+
+                        // 装飾描画
+
+                        if (mode === "det" || mode === "collection") {
+                            const decoConf = dataArray[consecutive].decoration;
+                            const color = decoConf.color;
+
+                            if (decoConf.type === "line") {
+                                const lineWidth = dpiRatio(Number(decoConf.lineWidth));
+
+                                ctx.lineWidth = lineWidth;
+                                ctx.strokeStyle = color;
+                                ctx.strokeRect(x + lineWidth/2,y + lineWidth/2,width - lineWidth,height - lineWidth);
+                            }
+                            if (decoConf.type === "fill") {
+                                ctx.fillStyle = color;
+                                ctx.fillRect(x, y, width, height);
+                            }
+                        }
+
+                        ctx.strokeStyle = "black";
+                        ctx.lineWidth = 1;
+                        ctx.strokeRect(x, y, width, height);
+
+                        dataArray[consecutive].x = x;
+                        dataArray[consecutive].y = y;
+                        dataArray[consecutive].width = width;
+                        dataArray[consecutive].height = height;
+
+
+                        if (dataArray[consecutive]) {
+                            if (dataArray[consecutive].mark) {
+                                ctx.fillStyle = "yellow";
+                                ctx.fillRect(mmToPx(indexX * setting.labelSize[0] + setting.paperPadding),mmToPx(indexY * setting.labelSize[1] + setting.paperPadding),mmToPx(setting.labelSize[0]),mmToPx(setting.labelSize[1]));
+                            }
+                            
+                            ctx.fillStyle = "#000000";
+
+
+                            if (mode === "det") {
+                                let index = 0;
+                                let scientificNameFirstLine = dataArray[consecutive].scientificName.split(" ")[0]; //スペースで区切った一つ目の要素を取得
+                                if (scientificNameFirstLine === "HOLOTYPE" || scientificNameFirstLine === "ALLOTYPE" || scientificNameFirstLine === "SYNTYPE" || scientificNameFirstLine === "PARATYPE" || scientificNameFirstLine === "LECTOTYPE" || scientificNameFirstLine === "NEOTYPE") {
+                                    fontWeight = 800;
+                                    drawText(ctx, scientificNameFirstLine, innerX, innerY + lineHeight*0 , innerWidth, tempFontSize,tempLineSpacing);
+                                    fontWeight = 500;
+                                    index = 1; //後の行を一列ずらす
+                                    scientificNameFirstLine += " ";
+                                } else {
+                                    scientificNameFirstLine = "";
+                                }
+
+                                let scientificName = dataArray[consecutive].scientificName.replace(scientificNameFirstLine, "");
+
+                                /* 記載者名 */
+                                // かっこに囲まれた文字列という条件の正規表現
+                                let pattern = /\(([^)]+)\)/g;
+                                // 大文字アルファベットで始まり、以降は小文字アルファベットという条件の正規表現
+                                let pattern2 = /[A-Z][a-z]*, \d+$/g;
+
+                                // かっこに囲まれた文字列があるか確かめる
+                                let matches = scientificName.match(pattern);
+
+                                if (matches === null) { // かっこに囲まれた文字列がない場合
+                                    // 正規表現にマッチする文字列を取得
+                                    let matches2 = scientificName.match(pattern2);
+
+                                    // 二回目のマッチした文字列を || で囲む
+                                    if (matches2) {
+                                        let secondMatch = matches2[0];
+                                        scientificName = scientificName.replace(secondMatch, `|${secondMatch.replace(/, /, ";;")}|`);
+                                    }
+                                } else { // かっこに囲まれた文字列がある場合
+                                    // マッチした文字列を || で囲む
+                                    let firstMatch = matches[0];
+                                    scientificName = scientificName.replace(firstMatch, `|${firstMatch.replace(/, /, ";;")}|`);
+                                }
+
+                                if (!scientificName.includes(".")) italic = "italic";
+                                wrapText(ctx, scientificName, innerX, innerY + lineHeight*(0 + index) , innerWidth, Math.ceil((innerHeight - lineHeight*2)/lineHeight), tempFontSize, tempLineSpacing);
+                                italic = "";
+                                drawText(ctx, dataArray[consecutive].name, innerX, innerY + innerHeight - lineHeight*1 , innerWidth, tempFontSize, tempLineSpacing);
+                            } 
+                            if (mode === "data") {
+                                const address = dataArray[consecutive].address.replace(/OO/g,"Ô").replace(/oo/g,"ô");
+
+                                const match = address.match(/\[[^()]+\]/);
+
+                                
+                                if (match !== null) {
+                                    // [国名: 県名]の部分の描画
+                                    drawText(ctx, match[0], innerX, innerY , innerWidth, tempFontSize,tempLineSpacing);
+
+                                    const maxLines = Math.ceil((innerHeight - lineHeight*5)/lineHeight);
+
+                                    // 後に続く住所の描画
+                                    wrapText(ctx, address.replace(match[0], "").trimStart(), innerX, innerY + lineHeight , innerWidth, maxLines, tempFontSize,tempLineSpacing);
+            
+                                } else {
+                                    const maxLines = Math.ceil((innerHeight - lineHeight*4)/lineHeight);
+                                    wrapText(ctx, address, innerX, innerY , innerWidth, maxLines, tempFontSize,tempLineSpacing);
+                                }
+
+                                // 座標の描画
+                                let pos = "";
+
+                                if (dataArray[consecutive].pos) pos = ajdustPosData(dataArray[consecutive].pos);
+
+                                drawText(ctx, pos, innerX, innerY + innerHeight - lineHeight*3 , innerWidth, tempFontSize,tempLineSpacing);
+                                
+                                // 日付の描画
+                                let dateStr = "";
+                                const dataReg = new RegExp(/([\d+\*])\s(\d+)\s(\d+)/, "g");
+
+                                if (dataArray[consecutive].date && dataArray[consecutive].date.match(dataReg) !== null) {
+                                    dateStr = dataArray[consecutive].date.replace(dataReg, (match, day, month, year) => {
+                                        return `${day} ${convertToRoman(Number(month))} ${year}`;
+                                    });
+                                } else {
+                                    dateStr = dataArray[consecutive].date;
+                                }
+                                
+                                drawText(ctx, dateStr, innerX, innerY + innerHeight - lineHeight*2 , innerWidth, tempFontSize);   
+                                
+                                // 採集者名の描画
+                                drawText(ctx, dataArray[consecutive].name, innerX, innerY + innerHeight - lineHeight*1 , innerWidth, tempFontSize); 
+                            }  
+                            if (mode === "collection") {
+                                drawText(ctx, collectorName, innerX, innerY + lineHeight *0 , innerWidth, tempFontSize);   
+                                drawText(ctx, "collection", innerX, innerY + lineHeight *1 , innerWidth, tempFontSize);  
+                                drawText(ctx, collectionName + " " + String(formatToFiveDigits(consecutive + Number(collectionStartNumber))), innerX, innerY + lineHeight * 2 , innerWidth, tempFontSize);   
+                            }
+
+                        }
+                    }
+                    consecutive++;
+                }
+            }
+            Cookies.set("data",DataManager.export());
+        }
+        draw();
+        function drawQR() {
+            const tempPaperSize = [setting.paperSize[0] - setting.paperPadding*2, setting.paperSize[1] - setting.paperPadding*2];
+            let consecutive = 0;
+            qrCanvas.width = canvasSize[0];
+            qrCanvas.height = canvasSize[1];
+            qrCtx.fillStyle = "#ffffff";
+            qrCtx.fillRect(0,0,canvasSize[0],canvasSize[1]);
+
+            // 裏面のため左右反転
+            qrCtx.translate(canvas.width, 0);
+            qrCtx.scale(-1, 1);
+
+            for (let indexY = 0; indexY < Math.floor(tempPaperSize[1]/(setting.labelSize[1] + setting.margin)); indexY++) {
+                for (let indexX = 0; indexX < Math.floor(tempPaperSize[0]/(setting.labelSize[0] + setting.margin)); indexX++) {
+                    if (/* dataArray.hasOwnProperty(consecutive) && dataArray[consecutive] !== "" */ setting.limit === 0 || setting.limit > consecutive) {
+                    
+                        let x = mmToPx(indexX * setting.labelSize[0] + setting.paperPadding + setting.margin * indexX);
+                        let y = mmToPx(indexY * setting.labelSize[1] + setting.paperPadding + setting.margin * indexY);
+
+                        let innerX = x + mmToPx(setting.padding);
+                        let innerY = y + mmToPx(setting.padding);
+
+                        if (dataArray[consecutive].pos && dataArray[consecutive].memo) {
+                            let qrsize = Math.min(setting.labelSize[0],setting.labelSize[1]) * 12.8;
+                            /*let str = `${dataArray[consecutive].pos} ${Encoding.convert(dataArray[consecutive].memo, 'SJIS')}`;*/
+                            let str = "";
+
+                            if (mode === "det") {
+                                str = dataArray[consecutive].scientificName;
+                            } 
+                            if (mode === "data") {
+                                str = ajdustPosData(dataArray[consecutive].pos);
+                            }
+
+                            qrCtx.drawImage(getQRCode(str,qrsize), innerX, innerY, qrsize, qrsize);
+                        }
+                        //qrCtx.strokeRect(mmToPx(indexX * labelSize[0] + paperPadding),mmToPx(indexY * labelSize[1] + paperPadding),mmToPx(labelSize[0]),mmToPx(labelSize[1]))
+                    }
+                    consecutive++;
+                }
+            }
+        }
+        
+        let selectedID = "";
+
+        // 範囲選択モード
+        let rangeSelectStatus = false;
+        let rangeSelectPos = [[0,0],[0,0]];
+        let rangeSelect = [0,0];
+
+        subCanvas.addEventListener('mousedown', function(event) {
+            if (rangeSelectStatus === "selected") {
+                rangeSelectStatus = false;
+            } else {
+                if (event.shiftKey) {
+                    rangeSelectStatus = "start";
+                    console.log(event);
+
+                    const mouseUpHandler = () => {
+                        rangeSelectStatus = "selected";
+                        subCanvas.removeEventListener("mouseup", mouseUpHandler);
+                    }
+
+                    subCanvas.addEventListener("mouseup", mouseUpHandler);
+                }
+            }
+        });
+
+        function sortNumbersAscending(arr) {
+            return arr.sort(function(a, b) {
+                return a - b;
+            });
+        }
+
+        function drawSelect(mousePos) {
+            const dpi = setting.dpi * drawCanvasRatio;
+
+            subCtx.clearRect(0,0,subCanvas.width,subCanvas.height);
+            const tempPaperSize = [setting.paperSize[0] - setting.paperPadding*2, setting.paperSize[1] - setting.paperPadding*2]
+            let consecutive = 0;
+
+            for (let indexY = 0; indexY < Math.floor(tempPaperSize[1]/(setting.labelSize[1] + setting.margin)); indexY++) {
+                for (let indexX = 0; indexX < Math.floor(tempPaperSize[0]/(setting.labelSize[0] + setting.margin)); indexX++) {
+                    if (/* dataArray.hasOwnProperty(consecutive) && dataArray[consecutive] !== "" */ setting.limit === 0 || setting.limit > consecutive) {
+                        subCtx.fillStyle = "#550022";
+                        
+                        let x = mmToPx(indexX * setting.labelSize[0] + setting.paperPadding + setting.margin * indexX, dpi);
+                        let y = mmToPx(indexY * setting.labelSize[1] + setting.paperPadding + setting.margin * indexY, dpi);
+
+                        let width = mmToPx(setting.labelSize[0], dpi);
+                        let height = mmToPx(setting.labelSize[1], dpi);
+
+                        if (x + width > mousePos.x && mousePos.x > x
+                        && y + height > mousePos.y && mousePos.y > y) {
+                            if (rangeSelectStatus === false){
+                                selectedID = consecutive;
+                                subCtx.fillRect(x, y, width, height);
+                            } else {
+                                if (rangeSelectStatus === "start") {
+                                    rangeSelect[0] = consecutive;
+                                    rangeSelectPos[0] = [x, y];
+                                    rangeSelectStatus = "end";
+                                }
+                                if (rangeSelectStatus === "end") {
+                                    rangeSelectPos[1] = [x, y];
+                                    rangeSelect[1] = consecutive;
+                                }
+                                const rangeStartX = Math.min(rangeSelectPos[0][0], rangeSelectPos[1][0]);
+                                const rangeStartY = Math.min(rangeSelectPos[0][1], rangeSelectPos[1][1]);
+                                const rangeEndX = Math.max(rangeSelectPos[0][0], rangeSelectPos[1][0]) - rangeStartX + width;
+                                const rangeEndY = Math.max(rangeSelectPos[0][1], rangeSelectPos[1][1]) - rangeStartY + height;
+                                subCtx.fillRect(rangeStartX, rangeStartY, rangeEndX, rangeEndY);
+                            }
+                            
+                            if (dataArray[selectedID]) {
+                                if (dataArray[selectedID].memo !== "") {
+                                    memoDisplay.style.display = "block";
+                                    let pos = canvasToHTML(dataArray[selectedID].x, dataArray[selectedID].y, canvas);
+                                    memoDisplay.style.left = pos[0] + "px";
+                                    memoDisplay.style.top = pos[1] + "px";
+                                    memoDisplay.innerHTML = dataArray[selectedID].memo;
+                                } else {
+                                    memoDisplay.style.display = "none";
+                                }
+                            } else {
+                                memoDisplay.style.display = "none";
+                            }
+                        }
+                    }
+                    consecutive++;
+                }   
+            }
+        }
+
+        function sarch(str) {
+            if (str === "") {
+                dataArray.forEach(ele=>ele.index("!|!|!|!|!|!"));
+            } else {
+                dataArray.forEach(ele=>ele.index(str));
+            }
+            draw();
+        }
+
+        function sort(key) {
+            if (dataArray[0].hasOwnProperty(key)) {
+                /*
+                function removeRangeFromArray(array, startIdx, endIdx) {
+                    var elementsToRemove = endIdx - startIdx + 1;
+                    return array.splice(startIdx, elementsToRemove);
+                }
+                
+
+                dataArray = removeRangeFromArray(dataArray, (XLength + 1) * (YLength + 1), dataArray.length - 1);
+                */
+
+                dataArray = dataArray.slice().sort(function(a, b) {
+                    if (!a[key] && b[key]) {
+                        return 1; // aが空白ならbを後ろに
+                    }
+                    if (a[key] && !b[key]) {
+                        return -1; // bが空白ならaを後ろに
+                    }
+                    // どちらも空白か、どちらも空白でない場合は通常のソート
+                    if (a[key] < b[key]) {
+                        return -1;
+                    }
+                    if (a[key] > b[key]) {
+                        return 1;
+                    }
+                    return 0;
+                });
+                draw();
+            }
+        }
+
+        function trim() {
+            
+        }
+        
+        if (isTouchDevice) { // 携帯の場合
+            subCanvas.addEventListener("touchstart", function(event) {
+                const clientX = event.touches[0].clientX;
+                const clientY = event.touches[0].clientY;
+                const coordinates = getCanvasCoordinates(subCanvas, clientX, clientY);
+
+                drawSelect(coordinates);
+                dataEditing();
+            });
+        } else { //PCの場合
+            subCanvas.addEventListener("contextmenu", function(event) {
+                event.preventDefault();
+            });
+            subCanvas.oncontextmenu = (event) => {
+                if (rangeSelectStatus === false) {
+                    dataEditing();
+                }
+            }
+            subCanvas.addEventListener("mousemove", function(event) {
+                const coordinates = getCanvasCoordinates(subCanvas, event.clientX, event.clientY);
+                
+                drawSelect(coordinates);
+            });
+        }
+
+        document.body.addEventListener("keydown", function(e) {
+            if (e.keyCode === 46) {
+                dataArray[selectedID] = "";
+                draw();
+            }
+        });
+
+        /* UI */
+
+        if (isTouchDevice) {
+            Array.from(document.querySelectorAll("body, .pulldown-menu > .item > p")).forEach(element => {
+                let n = 0;
+                element.addEventListener("touchstart", (e) => {
+                    if (1 < n) n = 0;
+                    (n === 0) ? e.target.classList.add("selected") : e.target.classList.remove("selected");
+                    n++;
+                });
+            });
+        } else {
+            Array.from(document.querySelectorAll(".pulldown-menu > .item > p, .pulldown-menu > .item > div")).forEach(element => {
+                element.onmouseenter = () => element.classList.add("selected");
+                element.onmouseleave = () => element.classList.remove("selected");
+            });
+        }
+
+        let synchronousStatus = false;
+
+        function dataEditing() {
+            if (synchronousStatus) {
+                alert("同期中は編集できません。ラベルサイズや用紙サイズ等の設定は変更可能です。");
+                return false;
+            }
+
+
+
+            let id = selectedID;
+            let pos = canvasToHTML(dataArray[id].x + dataArray[id].width, dataArray[id].y + dataArray[id].height, canvas);
+            const editorInput = document.querySelector(".input.editor");
+            if (editorInput) {
+                editorInput.remove();
+            }
+            let ele = document.createElement("div");
+            ele.className = "input editor";
+            ele.style.left = pos[0] + "px";
+            ele.style.top = pos[1] + "px";
+            ele.style.position = "absolute";
+
+            ele.innerHTML = "";
+
+            if (mode === "det") {
+                ele.innerHTML += `
+                    <label>学名<textarea id="scientificName" oninput="dataArray[${id}].scientificName = this.value;draw();">${dataArray[id].scientificName}</textarea></label>
+                    <label>同定者名 + 年<input id="name" value="${dataArray[id].name}" oninput="dataArray[${id}].name = this.value;draw();"></label>
+                    <label>メモ<input id="memo" value="${dataArray[id].memo}" oninput="dataArray[${id}].name = this.value;draw();"></label>
+                `;
+            }
+            if(mode === "collection") {
+                ele.innerHTML += `
+                    <label>メモ<input id="memo" value="${dataArray[id].memo}" oninput="dataArray[${id}].memo = this.value;"></label>
+                `;
+            } 
+            if (mode === "collection" || mode === "det") {
+                ele.innerHTML += `
+                    <label>カラー<input id="docoration-color" type="color" value="${dataArray[id].decoration.color}" oninput="dataArray[${id}].decoration.color = this.value;draw();"></label>
+                    <label>枠線太さ<input id="docoration-color" type="number" min="0" value="${dataArray[id].decoration.lineWidth}" oninput="dataArray[${id}].decoration.lineWidth = this.value;draw();"></label>
+                `;
+
+                ele.innerHTML += `
+                    <label>タイプ<select id="docoration-color" oninput="dataArray[${id}].decoration.type = this.value;draw();">
+                        <option value="none" ${(function() {if (dataArray[id].decoration.type === "none") return "selected"})()}>なし</option>  
+                        <option value="fill" ${(function() {if (dataArray[id].decoration.type === "fill") return "selected"})()}>塗りつぶし</option>    
+                        <option value="line" ${(function() {if (dataArray[id].decoration.type === "line") return "selected"})()}>枠線</option>  
+                    </select></label>
+                `;
+                
+
+            }
+            if (mode === "data") {
+                ele.innerHTML += `
+                    <label>採集場所<textarea id="address" oninput="dataArray[${id}].address = this.value;draw();">${dataArray[id].address}</textarea></label>
+                    <label>経緯度<input id="pos" value="${dataArray[id].pos}" oninput="dataArray[${id}].pos = this.value;draw();"></label>
+                    <label>採集年月日（DD MM YYYY）<input id="date" value="${dataArray[id].date}" oninput="dataArray[${id}].date = this.value;draw();"></label>
+                    <label>採集者名<input id="name" value="${dataArray[id].name}" oninput="dataArray[${id}].name = this.value;draw();"></label>
+                    <label>メモ<input id="memo" value="${dataArray[id].memo}" oninput="dataArray[${id}].memo = this.value;draw();"></label>
+                `;
+            }
+            ele.innerHTML += `
+                    <div style="display:flex;"><button id="copy">コピー</button><button id="paste">ペースト</button></div>
+                    <button id="close">閉じる</button>
+            `
+
+            document.querySelector(".canvas-area").appendChild(ele);
+            if (document.querySelector('textarea')) {
+                document.querySelector('textarea').addEventListener('keydown', function(event) {
+                // エンターキーのキーコードは 13
+                if (event.keyCode === 13) {
+                    // エンターキーのキーコードは 13
+                    if (event.keyCode === 13) {
+                        // カーソル位置を取得
+                        const cursorPosition = this.selectionStart;
+                        // テキストを取得
+                        const text = this.value;
+                        // カーソル位置に ↪︎ を挿入
+                        //const newText = text.substring(0, cursorPosition) + '↪︎' + text.substring(cursorPosition);
+                        // テキストを更新
+                        //this.value = newText;
+                        
+                        // カーソル位置を移動させる
+                        const newCursorPosition = cursorPosition + 1; // ↪︎ を挿入したのでカーソル位置を調整
+                        //this.setSelectionRange(newCursorPosition, newCursorPosition);
+
+                        event.target.dispatchEvent(new Event('input'));
+
+                        // デフォルトの動作をキャンセルする（テキストボックスに改行が挿入されないようにする）
+                        event.preventDefault();
+                    }
+                }
+                });
+            }
+            document.querySelector("#copy").onclick = () => {
+                clipboard = JSON.stringify(dataArray[id]);
+            }
+            document.querySelector("#close").onclick = () => {
+                    ele.remove();
+                }
+            document.querySelector("#paste").onclick = () => {
+                /*
+                navigator.clipboard.readText()
+                .then(function(clipboardText) {
+                    let tempJson = JSON.parse(clipboardText);
+                    dataArray[id] =  new Data(tempJson.address,tempJson.pos,tempJson.date,tempJson.name,tempJson.memo);
+                    draw();
+                })
+                .catch(function(err) {
+                    console.error("Failed to read clipboard content: ", err);
+                });
+                */
+                dataArray[id] = JSON.parse(clipboard);
+                draw();
+            }
+            let textarea = document.querySelector(".input.editor textarea");
+            textarea.style.height = "auto"; // 高さをリセットする
+            textarea.style.height = textarea.scrollHeight + "px"; // スクロールの高さに設定する
+        }
+        subCanvas.addEventListener("click",() => {
+            const editor = document.querySelector(".input.editor");
+            if (editor) editor.remove();
+        });
+
+        document.querySelector("#setting-input").onclick = () => {
+                setting.labelSize = [Number(document.querySelector("#setting-input-labelSize-width").value),Number(document.querySelector("#setting-input-labelSize-height").value)];
+                setting.padding = Number(document.querySelector("#setting-input-padding").value);
+                setting.paperPadding = Number(document.querySelector("#setting-input-paperPadding").value);
+                setting.fontSize = Number(document.querySelector("#setting-input-fontSize").value);
+                setting.lineSpacing = Number(document.querySelector("#setting-input-lineSpacing").value);
+                setting.paperSize = paperSizes[document.querySelector("#setting-input-paperSize").value];
+                setting.margin = Number(document.querySelector("#setting-input-margin").value);
+                setting.limit = Number(document.querySelector("#setting-input-limit").value);
+                setting.fileName = document.querySelector("#setting-input-fileName").value;
+                if (Number(document.querySelector("#setting-input-dpi").value) > 400) {
+                    if (confirm("dpiを大きくすると、操作が重くなる可能性があります。")) {
+                        setting.dpi = Number(document.querySelector("#setting-input-dpi").value);
+                    } else {
+                        document.querySelector("#setting-input-dpi").value = setting.dpi;
+                    }
+                } else {
+                    setting.dpi = Number(document.querySelector("#setting-input-dpi").value);
+                }
+            draw();
+            setInputValue();
+        }
+        /*
+        document.querySelector("#batch-input").onclick = () => {
+            for (let i = 0; i < XLength + 1; i++) {
+                for (let j = 0; j < YLength + 1; j++) {
+                    let ele = dataArray[i + "-" + j];
+                    if (document.querySelector("#batch-input-address").value !== "") {
+                        ele.address = document.querySelector("#batch-input-address").value;
+                    }
+                    if (document.querySelector("#batch-input-pos").value !== "") {
+                        ele.pos = document.querySelector("#batch-input-pos").value;
+                    }
+                    if (document.querySelector("#batch-input-date").value !== "") {
+                        ele.date = document.querySelector("#batch-input-date").value;
+                    }
+                    if (document.querySelector("#batch-input-name").value !== "") {
+                        ele.name = document.querySelector("#batch-input-name").value;
+                    }
+                    if (document.querySelector("#batch-input-memo").value !== "") {
+                        ele.memo = document.querySelector("#batch-input-memo").value;
+                    }
+                }   
+            }
+            draw();
+        }
+        */
+        function canvasToHTML(x, y, canvas) {
+            let canvasRect = canvas.getBoundingClientRect();
+            let resultX = x * (canvasRect.width/canvas.width) + canvasRect.x;
+            let resultY = y * (canvasRect.height/canvas.height) + canvasRect.y;
+            return [resultX,resultY];
+        }
+        document.getElementById("file-input").onchange = (event) => {
+            const file = event.target.files[0];
+            const reader = new FileReader();
+            if (file) {
+                if (file.name.includes(".labeldata") === false && file.name.includes(".csv") === false) alert("この形式は非対応です。");
+                reader.onload = function(event) {
+                    const fileContent = event.target.result;
+                    if (file.name.includes(".labeldata")) {
+                        DataManager.import(JSON.parse(fileContent)); // JSON データの表示や利用など
+                        setting.fileName = file.name.replace(/\..+/,"");
+                    } else if (file.name.includes(".csv")) {
+                        DataManager.import(csvToJson(fileContent));
+                        setting.fileName = file.name.replace(/\..+/,"");
+                    } else {
+                        alert(".csv, .labeldata 形式のみ対応しています。")
+                    }
+                }
+            }
+            reader.readAsText(file);
+        }
+
+        window.addEventListener('beforeunload', function (event) {
+            // モダルダイアログを表示する前に、警告メッセージを設定する
+            event.preventDefault();
+            event.returnValue = ''; // Chrome ではこのプロパティが必要
+            return ''; // Firefox ではこの戻り値が必要
+        });       
+
+
+
+    /*
+    let returnFirstPos;
+    (function () {
+        let currentPos = [0,0]; //現在位置
+        let pos1 = [0,0]; //初期位置
+        let pos2 = [0,0]; //移動距離
+        let moving = false;
+        let magnification = 1;
+        canvasNested.addEventListener("wheel", (e) => {
+            let deltaY = e.deltaY;
+
+            magnification -= deltaY/100;
+            let r1 = canvasNested.children[0].getBoundingClientRect();
+            if (0 < magnification) canvasNested.style.width = canvasSizing * magnification + "vw";
+            let r2 = canvasNested.children[0].getBoundingClientRect();
+
+
+            let gapW = (r1.width - r2.width)/2;
+            let gapH = (r1.height - r2.height)/2;
+            let percentOfWidthPos = (e.offsetX/r1.width - 0.5)*2;
+            let percentOfheightPos = (e.offsetY/r1.height - 0.5)*2;
+            if (-1 < percentOfWidthPos && percentOfWidthPos < 1) {
+                currentPos[0] += gapW * percentOfWidthPos;
+                canvasNested.style.left = "calc(50% + " + (currentPos[0] + pos2[0]) + "px)";
+            }
+            if (-1 < percentOfheightPos && percentOfheightPos < 1) {
+                currentPos[1] += gapH * percentOfheightPos;
+                canvasNested.style.top = "calc(50% + " + (currentPos[1] + pos2[1]) + "px)";
+            }
+            console.log(percentOfWidthPos, percentOfheightPos);
+        });
+        canvasNested.addEventListener("mousedown",(e)=> {
+            pos1 = [e.clientX,e.clientY];
+            moving = true;
+        });
+        window.addEventListener("mousemove",(e)=> {
+            if (moving) {
+                pos2 = [e.clientX - pos1[0],e.clientY - pos1[1]];
+                canvasNested.style.left = "calc(50% + " + (currentPos[0] + pos2[0]) + "px)";
+                canvasNested.style.top = "calc(50% + " + (currentPos[1] + pos2[1]) + "px)";
+            }
+        });
+        window.addEventListener("mouseup",(e)=> {
+            currentPos[0] += pos2[0];
+            currentPos[1] += pos2[1];
+            canvasNested.style.left = "calc(50% + " + currentPos[0] + "px)";
+            canvasNested.style.top = "calc(50% + " + currentPos[1] + "px)";
+            pos1 = [0,0];
+            pos2 = [0,0];
+            moving = false;
+        });
+        returnFirstPos = () => {
+            currentPos = [0,0];
+            canvasNested.style.left = "calc(50% + " + currentPos[0] + "px)";
+            canvasNested.style.top = "calc(50% + " + currentPos[1] + "px)";
+            magnification = 1;
+            canvasNested.style.width = canvasSizing * magnification + "vw";
+        }
+    })();
+    */
+    </script>
+    <script src="getSpreadSheet.js"></script>
+</html>
